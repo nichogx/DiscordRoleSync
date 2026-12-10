@@ -302,7 +302,7 @@ publish-hangar:
 generate-spigot-description:
   stage: build
   image:
-    name: pandoc/core:3.11
+    name: pandoc/core:3.14
     entrypoint: [""]
 
   script:
