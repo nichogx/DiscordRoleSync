@@ -3,6 +3,7 @@
   "extends": [
     "config:recommended"
   ],
+  "assignees": ["nichogx"],
   "customDatasources": {
     // Minecraft releases from Mojang, without snapshots
     "minecraft": {
