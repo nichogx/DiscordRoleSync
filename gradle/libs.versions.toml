@@ -13,7 +13,7 @@ mockito-core = { module = "org.mockito:mockito-core", version = "5.25.0" }
 # Packaged
 bstats-bukkit = { module = "org.bstats:bstats-bukkit", version.ref = "bstats" }
 bstats-base = { module = "org.bstats:bstats-base", version.ref = "bstats" }
-jda = { module = "net.dv8tion:JDA", version = "6.7.0" }
+jda = { module = "net.dv8tion:JDA", version = "6.8.0" }
 hikaricp = { module = "com.zaxxer:HikariCP", version = "7.1.0" }
 
 # On server
