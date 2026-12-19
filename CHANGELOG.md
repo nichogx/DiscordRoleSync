@@ -14,10 +14,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 - If the bot can't start after `/drs reload` or `/drs botrestart`, the plugin now stays enabled and keeps enforcing the whitelist, and the error is shown to whoever ran the command
 - The bot no longer warns about a missing Manage Roles permission unless the linked role is enabled. It now also warns if Manage Nicknames is missing when nickname renaming is enabled, or if the linked role is above the bot's role
+- The plugin now refuses to start with a clear error if a Discord command name in `commandNames` has uppercase letters or other characters Discord doesn't allow
 
 ### Fixed
 - `/drs reload` now applies all config.yml changes. It restarts the Discord bot when needed (for example to update slash commands), and warns which database settings only apply after a server restart
 - Running `/drs botrestart` twice in quick succession no longer leaves two copies of the bot running
+- The `admlink` command name and public replies settings in `config.yml` are no longer ignored. Existing configs are updated automatically
 - Leaving, joining or changing roles in another Discord server the bot is in no longer removes players from the whitelist or changes their groups
 - Server startup no longer hangs when Modrinth is slow or unreachable. The update check now runs in the background and gives up after 10 seconds
 - Removed a harmless "Automatically disabled CacheFlags" warning from the Discord bot on startup

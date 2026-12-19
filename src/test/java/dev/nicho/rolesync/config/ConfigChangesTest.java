@@ -199,7 +199,7 @@ class ConfigChangesTest {
                 "embed.colors.ERROR",
                 "publicReplies.link",
                 "publicReplies.info",
-                "publicReplies.admLink",
+                "publicReplies.admlink",
                 "publicReplies.unlink",
                 "integrations.plugins.PlaceholderAPI", // Reloaded by /drs reload itself
                 "experimental.geyser.enableGeyserSupport"

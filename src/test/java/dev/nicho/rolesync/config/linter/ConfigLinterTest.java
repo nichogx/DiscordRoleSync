@@ -358,6 +358,37 @@ class ConfigLinterTest {
         assertContainsError(result, "Validate userUUIDMode", "Value 'bla' is not valid for property userUUIDMode. Please read the field's documentation for valid values.");
     }
 
+    @Test
+    void testValidateCommandNames() {
+        ConfigLinter linter = new ConfigLinter();
+        Configuration testConfig = newBasicValidConfig();
+
+        testConfig.set("commandNames.link", "my-link_2");
+        assertEmpty(linter.run(testConfig));
+
+        testConfig.set("commandNames.link", "Link");
+        LintResult result = linter.run(testConfig);
+        assertEquals(1, result.asMap().size());
+        assertContainsError(result, "Validate command names", "Invalid command name 'Link' for commandNames.link. Command names must be lowercase, 1-32 characters, with only letters, numbers, dashes and underscores");
+
+        testConfig.set("commandNames.link", "my command");
+        result = linter.run(testConfig);
+        assertContainsError(result, "Validate command names", "Invalid command name 'my command' for commandNames.link. Command names must be lowercase, 1-32 characters, with only letters, numbers, dashes and underscores");
+
+        testConfig.set("commandNames.link", "");
+        assertEquals(1, linter.run(testConfig).asMap().size());
+
+        String tooLong = "a".repeat(33);
+        testConfig.set("commandNames.link", tooLong);
+        assertEquals(1, linter.run(testConfig).asMap().size());
+
+        testConfig.set("commandNames.link", "a".repeat(32));
+        assertEmpty(linter.run(testConfig));
+
+        testConfig.set("commandNames", null);
+        assertEmpty(linter.run(testConfig));
+    }
+
     private void assertContainsError(LintResult result, String ruleName, String error) {
         List<String> ruleResult = result.asMap().get(ruleName);
         if (ruleResult != null) for (String err : ruleResult) {

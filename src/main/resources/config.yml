@@ -1,6 +1,6 @@
 # Used internally for backwards-compatibility with old config files.
 # Please DO NOT change this manually as the plugin WILL crash.
-configVersion: 4
+configVersion: 5
 
 # The language the plugin and bot should run in.
 # A list of supported languages can be found here: https://gitlab.com/nichogx/DiscordRoleSync/-/tree/master/src/main/resources/language
@@ -9,6 +9,7 @@ configVersion: 4
 #   Files in the translation folder will be used over the ones in the .jar.
 language: "en_US"
 
+# Discord command names must be lowercase, 1-32 characters, and only contain letters, numbers, dashes and underscores.
 commandNames:
   # The Discord command that will link users
   link: "link"
@@ -17,7 +18,7 @@ commandNames:
   # The Discord command that administrators can use to get information
   info: "info"
   # The Discord command that administrators can use to link other users
-  admLink: "admLink"
+  admlink: "admlink"
   # The Discord command that administrators can use to unlink users
   unlink: "unlink"
 
@@ -164,7 +165,7 @@ embed:
 publicReplies:
   link: false
   info: false
-  admLink: false
+  admlink: false
   unlink: false
 
 # Enable or disable integrations with other plugins.

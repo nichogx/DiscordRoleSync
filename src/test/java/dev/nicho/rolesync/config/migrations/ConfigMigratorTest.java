@@ -1,0 +1,77 @@
+package dev.nicho.rolesync.config.migrations;
+
+import dev.nicho.rolesync.config.ConfigReader;
+import org.bukkit.configuration.file.FileConfiguration;
+import org.bukkit.plugin.java.JavaPlugin;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+
+import java.io.IOException;
+import java.util.logging.Logger;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+class ConfigMigratorTest {
+
+    private ConfigMigrator newMigrator() {
+        JavaPlugin plugin = mock(JavaPlugin.class);
+        when(plugin.getLogger()).thenReturn(Logger.getAnonymousLogger());
+        return new ConfigMigrator(plugin);
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {1, 2, 3, 4})
+    void testMigratesFromEachVersionToLatest(int version) throws IOException {
+        FileConfiguration old = ConfigReader.getConfigFromResource("config_versions/" + version + ".yml");
+
+        FileConfiguration migrated = newMigrator().run(old);
+
+        assertNotNull(migrated);
+        assertEquals(5, migrated.getInt("configVersion"));
+        assertEquals("admlink", migrated.getString("commandNames.admlink"));
+        assertFalse(migrated.getBoolean("publicReplies.admlink"));
+        assertFalse(migrated.contains("commandNames.admLink", true));
+        assertFalse(migrated.contains("publicReplies.admLink", true));
+    }
+
+    @Test
+    void testMigratesAdminSetAdmLinkValues() throws IOException {
+        FileConfiguration old = ConfigReader.getConfigFromResource("config_versions/4.yml");
+        old.set("commandNames.admLink", "AdminLink");
+        old.set("publicReplies.admLink", true);
+
+        FileConfiguration migrated = newMigrator().run(old);
+
+        assertNotNull(migrated);
+        assertEquals("adminlink", migrated.getString("commandNames.admlink"));
+        assertTrue(migrated.getBoolean("publicReplies.admlink"));
+        assertFalse(migrated.contains("commandNames.admLink", true));
+        assertFalse(migrated.contains("publicReplies.admLink", true));
+    }
+
+    @Test
+    void testMigratesWhenAdmLinkKeysAreMissing() throws IOException {
+        FileConfiguration old = ConfigReader.getConfigFromResource("config_versions/4.yml");
+        old.set("commandNames.admLink", null);
+        old.set("publicReplies.admLink", null);
+
+        FileConfiguration migrated = newMigrator().run(old);
+
+        assertNotNull(migrated);
+        assertEquals("admlink", migrated.getString("commandNames.admlink"));
+        assertFalse(migrated.getBoolean("publicReplies.admlink"));
+    }
+
+    @Test
+    void testLatestVersionIsNotMigrated() throws IOException {
+        FileConfiguration latest = ConfigReader.getConfigFromResource("config.yml");
+        assertNull(newMigrator().run(latest));
+    }
+}

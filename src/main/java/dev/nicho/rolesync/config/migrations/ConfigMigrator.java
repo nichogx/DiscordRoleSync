@@ -7,6 +7,7 @@ import org.bukkit.plugin.java.JavaPlugin;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 
 /**
  * ConfigMigrator will attempt to update the existing config.yml file
@@ -35,7 +36,7 @@ public final class ConfigMigrator {
 
         // Version 3 to 4
         // When updating to 5, change the resource path here.
-        ConfigMigration v3to4 = new ConfigMigration(3, "config.yml");
+        ConfigMigration v3to4 = new ConfigMigration(3, "config_versions/4.yml");
         v3to4.function("discordRename.template", (oldCfg) -> {
             String old = oldCfg.getString("changeNicknames");
             if (old.equalsIgnoreCase("after")) {
@@ -56,6 +57,22 @@ public final class ConfigMigrator {
             return "DEFAULT";
         });
         migrations.add(v3to4);
+
+        // Version 4 to 5
+        // When updating to 6, change the resource path here.
+        ConfigMigration v4to5 = new ConfigMigration(4, "config.yml");
+        // The keys were spelled admLink, but the code reads admlink. Discord also
+        // requires lowercase command names.
+        v4to5.function("commandNames.admlink", (oldCfg) -> {
+            String old = oldCfg.getString("commandNames.admLink");
+            if (old == null) {
+                return "admlink";
+            }
+
+            return old.toLowerCase(Locale.ROOT);
+        });
+        v4to5.renamedKey("publicReplies.admLink", "publicReplies.admlink");
+        migrations.add(v4to5);
 
         try {
             this.latestVersion = ConfigReader

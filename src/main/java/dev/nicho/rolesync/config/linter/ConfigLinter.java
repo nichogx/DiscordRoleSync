@@ -8,6 +8,7 @@ import org.bukkit.configuration.ConfigurationSection;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 import java.util.function.UnaryOperator;
 
@@ -21,6 +22,9 @@ public class ConfigLinter {
 
     /** Valid language names. Must be safe to use as a file name. */
     private static final String languageRegex = "^[A-Za-z0-9_-]+$";
+
+    /** Valid Discord slash command names. They must also be lowercase. */
+    private static final String commandNameRegex = "^[-_\\p{L}\\p{N}]{1,32}$";
     private final RoleSync plugin;
     private UnaryOperator<String> env;
 
@@ -255,6 +259,28 @@ public class ConfigLinter {
                             UUIDMode.fromCaseInsensitive(mode);
                         } catch (IllegalArgumentException e) {
                             result.add(String.format("Value '%s' is not valid for property userUUIDMode. Please read the field's documentation for valid values.", mode));
+                        }
+
+                        return result;
+                    }),
+            new LintRule("Validate command names",
+                    c -> {
+                        List<String> result = new ArrayList<>();
+
+                        ConfigurationSection names = c.getConfigurationSection("commandNames");
+                        if (names == null) {
+                            return result;
+                        }
+
+                        for (String key : names.getKeys(false)) {
+                            String name = names.getString(key);
+                            if (name == null) {
+                                continue;
+                            }
+
+                            if (!name.matches(commandNameRegex) || !name.equals(name.toLowerCase(Locale.ROOT))) {
+                                result.add(String.format("Invalid command name '%s' for commandNames.%s. Command names must be lowercase, 1-32 characters, with only letters, numbers, dashes and underscores", name, key));
+                            }
                         }
 
                         return result;
