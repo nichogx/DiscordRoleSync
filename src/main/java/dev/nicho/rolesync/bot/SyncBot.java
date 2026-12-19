@@ -27,16 +27,20 @@ import org.jetbrains.annotations.Nullable;
 import java.sql.SQLException;
 import java.time.Duration;
 import java.util.List;
-import java.util.Objects;
 
 public class SyncBot extends ListenerAdapter {
 
     private final RoleSync plugin;
     private final DiscordAgent discordAgent;
 
-    private JDA jda = null;
+    private volatile JDA jda = null;
 
     private BukkitTask presenceTimer;
+
+    /**
+     * Held while the bot starts or shuts down, so restarts can't overlap and leave two bots running.
+     */
+    private final Object lifecycleLock = new Object();
 
     public SyncBot(RoleSync plugin) {
         super();
@@ -45,13 +49,45 @@ public class SyncBot extends ListenerAdapter {
     }
 
     /**
-     * Starts the bot
+     * Starts the bot. If it is already running, it is shut down first. Blocks until logged in.
      *
      * @throws InvalidTokenException if the token is invalid
      * @throws IllegalStateException if the bot is not in the configured server
      */
     public void start() throws InvalidTokenException, IllegalStateException {
-        plugin.getLogger().info("Initializing bot");
+        synchronized (lifecycleLock) {
+            shutdown();
+
+            plugin.getLogger().info("Initializing bot");
+            JDA newJda = buildJDA();
+
+            synchronized (this) {
+                this.jda = newJda;
+            }
+
+            SlashCommandListener slashCommandListener = new SlashCommandListener(plugin, newJda);
+            newJda.addEventListener(
+                    this,
+                    new MemberEventsListener(plugin),
+                    slashCommandListener
+            );
+
+            plugin.getLogger().info("Updating bot commands");
+            newJda.updateCommands()
+                    .addCommands(slashCommandListener.getCommandData())
+                    .queue((cmds) -> {
+                        plugin.getLogger().info("Updated bot commands successfully");
+                    });
+        }
+    }
+
+    /**
+     * Logs in to Discord. Blocks until logged in.
+     *
+     * @return the new JDA instance
+     * @throws InvalidTokenException if the token is invalid
+     */
+    JDA buildJDA() throws InvalidTokenException {
         JDABuilder builder = JDABuilder
                 .create(new ConfigSecrets(plugin.getConfig()).getBotToken(),
                         GatewayIntent.GUILD_MEMBERS,
@@ -67,46 +103,35 @@ public class SyncBot extends ListenerAdapter {
                         CacheFlag.SOUNDBOARD_SOUNDS
                 );
 
-        synchronized (this) {
-            this.jda = builder.build();
-        }
-
-        SlashCommandListener slashCommandListener = new SlashCommandListener(plugin, jda);
-        jda.addEventListener(
-                this,
-                new MemberEventsListener(plugin),
-                slashCommandListener
-        );
-
-        plugin.getLogger().info("Updating bot commands");
-        jda.updateCommands()
-                .addCommands(slashCommandListener.getCommandData())
-                .queue((cmds) -> {
-                    plugin.getLogger().info("Updated bot commands successfully");
-                });
+        return builder.build();
     }
 
     /**
      * Shuts down the bot. Blocks for up to two seconds before forcing shutdown.
      */
     public void shutdown() {
-        this.stopTimers();
+        synchronized (lifecycleLock) {
+            this.stopTimers();
 
-        if (this.jda == null) return;
-        synchronized (this) {
-            plugin.getLogger().info("Shutting down bot...");
-            this.jda.shutdown();
+            JDA old = this.jda;
+            if (old == null) return;
+            synchronized (this) {
+                plugin.getLogger().info("Shutting down bot...");
+                old.shutdown();
 
-            try {
-                if (!this.jda.awaitShutdown(Duration.ofSeconds(2))) {
-                    plugin.getLogger().info("Forcing bot to shut down");
-                    this.jda.shutdownNow();
-                    this.jda.awaitShutdown();
+                try {
+                    if (!old.awaitShutdown(Duration.ofSeconds(2))) {
+                        plugin.getLogger().info("Forcing bot to shut down");
+                        old.shutdownNow();
+                        old.awaitShutdown();
+                    }
+
+                    // So nothing uses the dead JDA if the next login fails
+                    this.jda = null;
+                    plugin.getLogger().info("Bot has been shut down");
+                } catch (InterruptedException e) {
+                    throw new RuntimeException(e);
                 }
-
-                plugin.getLogger().info("Bot has been shut down");
-            } catch (InterruptedException e) {
-                throw new RuntimeException(e);
             }
         }
     }
@@ -147,40 +172,61 @@ public class SyncBot extends ListenerAdapter {
                         msg = PlaceholderAPI.setPlaceholders(null, msg);
                     }
 
-                    this.jda.getPresence().setActivity(Activity.customStatus(msg));
+                    event.getJDA().getPresence().setActivity(Activity.customStatus(msg));
                 }, 0L, 3600L); // run every 3 minutes
             }
         }
 
+        if (event.getJDA().getGuildById(plugin.getConfig().getString("bot.server")) == null) {
+            plugin.getLogger().severe("Bot is not a member of the configured server. This plugin will not work correctly.");
+        }
+
+        syncAllUsers(event.getJDA());
+
+        warnAboutOtherServers(event.getJDA().getGuilds());
+    }
+
+    /**
+     * Re-checks the groups, whitelist status, linked role and nickname of every linked user.
+     * Skipped if the bot is not connected, since it runs again when the bot is ready.
+     * Must not run on the main thread.
+     */
+    public void syncAllUsers() {
+        JDA current = this.jda;
+        if (current == null || current.getStatus() != JDA.Status.CONNECTED) {
+            plugin.debugLog("Bot is not connected, not syncing all users");
+            return;
+        }
+
+        syncAllUsers(current);
+    }
+
+    void syncAllUsers(JDA jda) {
+        Guild guild = jda.getGuildById(plugin.getConfig().getString("bot.server"));
+        if (guild == null) return; // Logged in onReady
+
+        // The settings these check can change on reload
+        for (String warning : BotPermissionChecker.check(plugin.getConfig(), guild)) {
+            plugin.getLogger().warning(warning);
+        }
+
         try {
             plugin.getDb().forAllLinkedUsers((userInfo) ->
-                    Objects.requireNonNull(jda.getGuildById(this.plugin.getConfig().getString("bot.server")))
-                            .retrieveMemberById(userInfo.discordId).queue(member -> {
-                                if (member != null) {
-                                    if (userInfo.verified || !plugin.getConfig().getBoolean("requireVerification")) {
-                                        discordAgent.giveRoleAndNickname(member, userInfo.username, userInfo.uuid);
-                                    } else {
-                                        discordAgent.removeRoleAndNickname(member);
-                                    }
-                                    discordAgent.checkMemberRoles(member, userInfo);
-                                }
-                            }, error -> {
-                            }));
+                    guild.retrieveMemberById(userInfo.discordId).queue(member -> {
+                        if (member != null) {
+                            if (userInfo.verified || !plugin.getConfig().getBoolean("requireVerification")) {
+                                discordAgent.giveRoleAndNickname(member, userInfo.username, userInfo.uuid);
+                            } else {
+                                discordAgent.removeRoleAndNickname(member);
+                            }
+                            discordAgent.checkMemberRoles(member, userInfo);
+                        }
+                    }, error -> {
+                    }));
         } catch (SQLException e) {
             plugin.getLogger().severe("An error occurred while checking all users.\n" +
                     e.getMessage());
         }
-
-        Guild guild = jda.getGuildById(plugin.getConfig().getString("bot.server"));
-        if (guild == null) {
-            plugin.getLogger().severe("Bot is not a member of the configured server. This plugin will not work correctly.");
-        } else {
-            for (String warning : BotPermissionChecker.check(plugin.getConfig(), guild)) {
-                plugin.getLogger().warning(warning);
-            }
-        }
-
-        warnAboutOtherServers(event.getJDA().getGuilds());
     }
 
     @Override
@@ -223,7 +269,10 @@ public class SyncBot extends ListenerAdapter {
         this.stopTimers();
     }
 
-    public JDA getJDA() {
+    /**
+     * @return the JDA, or null if the bot has not started or is shut down
+     */
+    public @Nullable JDA getJDA() {
         return jda;
     }
 
@@ -250,7 +299,10 @@ public class SyncBot extends ListenerAdapter {
      * @return The Discord username. null if not found.
      */
     public @Nullable String getDiscordUsername(String discordId) {
-        User user = this.jda.getUserById(discordId);
+        JDA current = this.jda;
+        if (current == null) return null;
+
+        User user = current.getUserById(discordId);
         if (user == null) return null;
 
         return user.getName();
@@ -263,7 +315,10 @@ public class SyncBot extends ListenerAdapter {
      * @return The Discord nickname. null if not found.
      */
     public @Nullable String getDiscordDisplayName(String discordId) {
-        User user = this.jda.getUserById(discordId);
+        JDA current = this.jda;
+        if (current == null) return null;
+
+        User user = current.getUserById(discordId);
         if (user == null) return null;
 
         return user.getEffectiveName();

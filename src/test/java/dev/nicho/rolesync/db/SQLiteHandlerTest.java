@@ -63,6 +63,21 @@ class SQLiteHandlerTest {
     }
 
     @Test
+    void testTablePrefixChangeNeedsRestart() throws IOException, SQLException {
+        SQLiteHandler db = new SQLiteHandler(plugin, new File(tempDir, "database.db"));
+        db.linkUser("123", "00000000-0000-0000-0000-000000000001");
+
+        // /drs reload with a new prefix. Its tables are only created at startup, so keep using the old ones
+        FileConfiguration reloaded = Mockito.mock(FileConfiguration.class);
+        Mockito.when(reloaded.getString("database.tablePrefix")).thenReturn("other");
+        Mockito.when(plugin.getConfig()).thenReturn(reloaded);
+
+        assertEquals(1, db.getLinkedUserCount());
+        assertEquals("123", db.getLinkedUserInfo("00000000-0000-0000-0000-000000000001").discordId);
+        db.close();
+    }
+
+    @Test
     void testLinkConflicts() throws IOException, SQLException {
         SQLiteHandler db = new SQLiteHandler(plugin, new File(tempDir, "database.db"));
         db.linkUser("123", "00000000-0000-0000-0000-000000000001");

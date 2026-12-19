@@ -1,6 +1,7 @@
 package dev.nicho.rolesync;
 
 import dev.nicho.rolesync.bot.SyncBot;
+import dev.nicho.rolesync.config.ConfigChanges;
 import dev.nicho.rolesync.config.ConfigSecrets;
 import dev.nicho.rolesync.config.linter.ConfigLinter;
 import dev.nicho.rolesync.config.linter.LintResult;
@@ -17,7 +18,6 @@ import dev.nicho.rolesync.util.caching.MetricCacher;
 import dev.nicho.rolesync.util.plugin_meta.PluginVersion;
 import dev.nicho.rolesync.util.vault.VaultAPI;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
-import net.dv8tion.jda.api.exceptions.InvalidTokenException;
 import net.milkbowl.vault.permission.Permission;
 import org.bstats.bukkit.Metrics;
 import org.bstats.charts.SimplePie;
@@ -30,9 +30,11 @@ import org.bukkit.configuration.InvalidConfigurationException;
 import org.bukkit.configuration.file.FileConfiguration;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Player;
+import org.bukkit.event.HandlerList;
 import org.bukkit.plugin.RegisteredServiceProvider;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.intellij.lang.annotations.PrintFormat;
+import org.jetbrains.annotations.Nullable;
 
 import java.io.*;
 import java.nio.charset.StandardCharsets;
@@ -58,7 +60,10 @@ public class RoleSync extends JavaPlugin {
     private VaultAPI vault = null;
     private PluginVersion pluginVersion = null;
 
-    private String chatPrefix = null;
+    private volatile String chatPrefix = null;
+
+    private WhitelistLoginListener whitelistListener = null;
+    private RoleSyncPlaceholderExpansion placeholderExpansion = null;
 
     @Override
     @SuppressFBWarnings(value = "PATH_TRAVERSAL_IN", justification = "Paths are constants inside the plugin's data folder")
@@ -140,7 +145,7 @@ public class RoleSync extends JavaPlugin {
             return;
         }
 
-        this.chatPrefix = getConfig().getString("chatPrefix.text", "[DRS]") + " ";
+        loadChatPrefix();
 
         this.configLoaded = true;
     }
@@ -183,7 +188,7 @@ public class RoleSync extends JavaPlugin {
 
             this.vault = new VaultAPI(this, rsp.getProvider());
             this.bot = new SyncBot(this);
-            startBot();
+            startBot(null);
 
         } catch (IOException | SQLException e) {
             getLogger().severe("Error setting up database.\n" + e.getMessage());
@@ -198,15 +203,7 @@ public class RoleSync extends JavaPlugin {
         }
 
         // event listeners
-        if (getConfig().getBoolean("manageWhitelist")) {
-            getServer().getPluginManager().registerEvents(new WhitelistLoginListener(this), this);
-
-            if (getServer().hasWhitelist()) {
-                getLogger().warning("manageWhitelist is enabled, but the vanilla whitelist is also on. "
-                        + "Players allowed by DiscordRoleSync will still be kicked unless they are on the vanilla whitelist. "
-                        + "Turn it off with /whitelist off or white-list=false in server.properties.");
-            }
-        }
+        updateWhitelistListener();
         // Shared so the startup and join checks reuse the latest version instead of each asking Modrinth
         pluginVersion = new PluginVersion(this);
         getServer().getPluginManager().registerEvents(new PlayerJoinListener(this), this);
@@ -224,9 +221,47 @@ public class RoleSync extends JavaPlugin {
         });
 
         // PlaceholderAPI
-        if (this.getIntegrationEnabled("PlaceholderAPI")) {
-            (new RoleSyncPlaceholderExpansion(this)).register();
+        updatePlaceholderExpansion();
+    }
+
+    /**
+     * Registers or unregisters the whitelist listener, following manageWhitelist.
+     */
+    private void updateWhitelistListener() {
+        boolean enabled = getConfig().getBoolean("manageWhitelist");
+
+        if (enabled && this.whitelistListener == null) {
+            this.whitelistListener = new WhitelistLoginListener(this);
+            getServer().getPluginManager().registerEvents(this.whitelistListener, this);
+
+            if (getServer().hasWhitelist()) {
+                getLogger().warning("manageWhitelist is enabled, but the vanilla whitelist is also on. "
+                        + "Players allowed by DiscordRoleSync will still be kicked unless they are on the vanilla whitelist. "
+                        + "Turn it off with /whitelist off or white-list=false in server.properties.");
+            }
+        } else if (!enabled && this.whitelistListener != null) {
+            HandlerList.unregisterAll(this.whitelistListener);
+            this.whitelistListener = null;
         }
+    }
+
+    /**
+     * Registers or unregisters the PlaceholderAPI expansion, following integrations.plugins.PlaceholderAPI.
+     */
+    private void updatePlaceholderExpansion() {
+        boolean enabled = getIntegrationEnabled("PlaceholderAPI");
+
+        if (enabled && this.placeholderExpansion == null) {
+            this.placeholderExpansion = new RoleSyncPlaceholderExpansion(this);
+            this.placeholderExpansion.register();
+        } else if (!enabled && this.placeholderExpansion != null) {
+            this.placeholderExpansion.unregister();
+            this.placeholderExpansion = null;
+        }
+    }
+
+    private void loadChatPrefix() {
+        this.chatPrefix = getConfig().getString("chatPrefix.text", "[DRS]") + " ";
     }
 
     @Override
@@ -387,10 +422,32 @@ public class RoleSync extends JavaPlugin {
                 return true;
             }
 
+            FileConfiguration oldConfig = getConfig();
             reloadConfig();
             loadLang();
 
+            ConfigChanges changes = ConfigChanges.between(oldConfig, getConfig());
+            loadChatPrefix();
+            updateWhitelistListener();
+            updatePlaceholderExpansion();
+
             sender.sendMessage(ChatColor.BLUE + chatPrefix + ChatColor.GREEN + language.getString("reloadComplete"));
+
+            List<String> needsRestart = changes.needsServerRestart();
+            if (!needsRestart.isEmpty()) {
+                String keys = String.join(", ", needsRestart);
+                getLogger().warning("These config.yml changes only apply after a server restart: " + keys);
+                sender.sendMessage(ChatColor.BLUE + chatPrefix + ChatColor.YELLOW
+                        + language.getString("reloadNeedsRestart") + " " + keys);
+            }
+
+            if (changes.needsBotRestart()) {
+                // Starting the bot also syncs all users
+                getLogger().info("Restarting the bot to apply the config.yml changes");
+                startBot(sender);
+            } else if (changes.needsUserSync()) {
+                getServer().getScheduler().runTaskAsynchronously(this, () -> bot.syncAllUsers());
+            }
 
             return true;
         } else if (args[0].equalsIgnoreCase("botrestart")) {
@@ -400,10 +457,7 @@ public class RoleSync extends JavaPlugin {
                 return false;
             }
 
-            bot.shutdown();
-            startBot();
-
-            sender.sendMessage(ChatColor.BLUE + chatPrefix + ChatColor.GREEN + language.getString("botRestarted"));
+            startBot(sender);
 
             return true;
         } else if (args[0].equalsIgnoreCase("verify")) {
@@ -607,17 +661,44 @@ public class RoleSync extends JavaPlugin {
         return loadLangFile(defaultLanguage);
     }
 
-    private void startBot() {
+    /**
+     * Starts or restarts the bot off the main thread.
+     *
+     * @param sender who restarted the bot, told if it worked. null on startup, where a failure disables the plugin.
+     */
+    void startBot(@Nullable CommandSender sender) {
         this.getServer().getScheduler().runTaskAsynchronously(this, () -> {
             try {
                 this.bot.start();
-            } catch (InvalidTokenException | IllegalArgumentException e) {
-                getLogger().log(Level.SEVERE, "Error logging in. Did you set your token in config.yml or the DRS_BOT_TOKEN environment variable?", e);
+            } catch (RuntimeException e) {
+                if (sender == null) {
+                    getLogger().log(Level.SEVERE, "Error starting the bot. Did you set your token in config.yml or the DRS_BOT_TOKEN environment variable?", e);
 
-                // Switch back to main thread to disable ourselves
-                this.getServer().getScheduler().runTask(this, () -> this.setEnabled(false));
+                    // Switch back to main thread to disable ourselves
+                    this.getServer().getScheduler().runTask(this, () -> this.setEnabled(false));
+                    return;
+                }
+
+                // Keep the plugin enabled, so the whitelist stays enforced while the token is fixed
+                getLogger().log(Level.SEVERE, "Error starting the bot. The plugin stays enabled without the bot. "
+                        + "Check your token in config.yml or the DRS_BOT_TOKEN environment variable, then run /drs botrestart.", e);
+                this.getServer().getScheduler().runTask(this, () -> sender.sendMessage(
+                        ChatColor.BLUE + chatPrefix + ChatColor.RED + language.getString("botStartFailed")));
+                return;
+            }
+
+            if (sender != null) {
+                this.getServer().getScheduler().runTask(this, () -> sender.sendMessage(
+                        ChatColor.BLUE + chatPrefix + ChatColor.GREEN + language.getString("botRestarted")));
             }
         });
+    }
+
+    /**
+     * @return the chat prefix, followed by a space
+     */
+    public String getChatPrefix() {
+        return chatPrefix;
     }
 
     public FileConfiguration getLanguage() {

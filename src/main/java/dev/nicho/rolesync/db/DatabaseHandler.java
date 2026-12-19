@@ -19,6 +19,11 @@ public abstract class DatabaseHandler {
     protected final SecureRandom random;
 
     /**
+     * Read once, since the tables for a new prefix are only created at startup.
+     */
+    private final String tablePrefix;
+
+    /**
      * Creates a new database handler
      *
      * @param plugin a link to the plugin
@@ -26,6 +31,7 @@ public abstract class DatabaseHandler {
     protected DatabaseHandler(RoleSync plugin) {
         this.plugin = plugin;
         this.random = new SecureRandom();
+        this.tablePrefix = plugin.getConfig().getString("database.tablePrefix");
     }
 
     /**
@@ -39,12 +45,13 @@ public abstract class DatabaseHandler {
     }
 
     /**
-     * Gets the table prefix, from database.tablePrefix in the config. It is validated by ConfigLinter.
+     * Gets the table prefix, from database.tablePrefix in the config when the handler was created.
+     * It is validated by ConfigLinter.
      *
      * @return the table prefix
      */
     private String getTablePrefix() {
-        return plugin.getConfig().getString("database.tablePrefix");
+        return tablePrefix;
     }
 
     /**
