@@ -35,7 +35,7 @@ Use `subagent_type: "general-purpose"` and `model: "sonnet"` for all three.
 
 Prompt template:
 
-> You are checking library updates in the DiscordRoleSync Minecraft plugin (repo at `<REPO>`) for anything that could break it. Read `CLAUDE.md` first. Compare `<BASE>` to `HEAD`. Do not edit any files.
+> You are checking library updates in the DiscordRoleSync Minecraft plugin (repo at `<REPO>`) for anything that could break it. Read `AGENTS.md` first. Compare `<BASE>` to `HEAD`. Do not edit any files.
 >
 > 1. Run `git diff <BASE>..HEAD -- gradle/libs.versions.toml build.gradle.kts gradle/wrapper/gradle-wrapper.properties` and list every dependency and plugin whose version changed, was added or was removed. If `<BASE>` still has a `pom.xml` (built with Maven), compare its versions to `gradle/libs.versions.toml` instead. Also check `.gitlab-ci.yml` for build image changes (JDK versions). Gradle picks the highest version when dependencies disagree, so also compare `./gradlew dependencies --configuration runtimeClasspath` at `<BASE>` and `HEAD` (check out `<BASE>` in a separate worktree) for transitive versions that changed.
 > 2. Classify each by scope: **shaded** (`implementation`, ends up in the plugin JAR, e.g. JDA, HikariCP, bStats), **server-provided** (`compileOnly`, e.g. spigot-api, VaultAPI, sqlite-jdbc), **build plugin** (Shadow, SpotBugs, the Gradle wrapper, etc.) or **test-only**. Skip deep research on test-only dependencies and ci/ Python requirements; just list them.
@@ -49,7 +49,7 @@ Prompt template:
 
 Prompt template:
 
-> You are checking whether new Minecraft/server versions could break the DiscordRoleSync plugin (repo at `<REPO>`). Read `CLAUDE.md` first. Compare `<BASE>` to `HEAD`. Do not edit any files.
+> You are checking whether new Minecraft/server versions could break the DiscordRoleSync plugin (repo at `<REPO>`). Read `AGENTS.md` first. Compare `<BASE>` to `HEAD`. Do not edit any files.
 >
 > 1. Find the supported range at both refs: the "tested on Minecraft versions" line in `README.md` and `MAX_GAME_VERSION` in `ci/game_versions.py` (this file may not exist at `<BASE>`; use README then). List every Minecraft release added to the supported range since `<BASE>`.
 > 2. List the server APIs the plugin relies on: grep `src/main/java` for `org.bukkit`, `Bukkit.`, events (`@EventHandler`), whitelist calls, `OfflinePlayer`, scheduler use, Vault, PlaceholderAPI, and `plugin.yml` (`api-version`, commands, `depend`/`softdepend`).
@@ -62,7 +62,7 @@ Prompt template:
 
 Prompt template:
 
-> You are triaging all code changes in the DiscordRoleSync Minecraft plugin (repo at `<REPO>`) since `<BASE>` to find the riskiest ones before a release. Read `CLAUDE.md` first. Do not edit any files.
+> You are triaging all code changes in the DiscordRoleSync Minecraft plugin (repo at `<REPO>`) since `<BASE>` to find the riskiest ones before a release. Read `AGENTS.md` first. Do not edit any files.
 >
 > 1. Run `git log --reverse --format='%h %s' <BASE>..HEAD` and `git diff --stat <BASE>..HEAD`. Read the diffs (`git show <sha>` or `git diff <BASE>..HEAD -- <path>`) of everything under `src/main/` and `build.gradle.kts`. Ignore pure test, CI, docs and language-file changes except to note them.
 > 2. Group commits into logical changes (one feature or fix may span several commits).
@@ -79,7 +79,7 @@ Launch the reviewers in one message with `subagent_type: "general-purpose"` and 
 
 Prompt template:
 
-> You are reviewing one change in the DiscordRoleSync Minecraft plugin (repo at `<REPO>`) for bugs before a release. Read `CLAUDE.md` first for the project conventions. Do not edit any files.
+> You are reviewing one change in the DiscordRoleSync Minecraft plugin (repo at `<REPO>`) for bugs before a release. Read `AGENTS.md` first for the project conventions. Do not edit any files.
 >
 > **Change:** <title and what it does>
 > **Commits:** <SHAs> (view with `git show <sha>`; full range is `<BASE>..HEAD`)
@@ -151,6 +151,6 @@ When the user confirms a version, edit `CHANGELOG.md`:
 
 1. Keep the `## [unreleased](...) - unreleased` heading where it is, now with nothing under it.
 2. Right below it, add `## [<VERSION>](https://gitlab.com/nichogx/DiscordRoleSync/-/releases/<VERSION>) - <YYYY-MM-DD>` with today's date, followed by all the entries that were under `unreleased`, unchanged and in the same order. Keep one blank line between headings and their content, matching the existing sections.
-3. Do not add the CHANGELOG gaps from the report on your own. If there were any, ask the user whether to add them, and if so, write them following the Changelog rules in `CLAUDE.md`.
+3. Do not add the CHANGELOG gaps from the report on your own. If there were any, ask the user whether to add them, and if so, write them following the Changelog rules in `AGENTS.md`.
 
 Show the user the resulting diff (`git diff CHANGELOG.md`). Do not commit.
