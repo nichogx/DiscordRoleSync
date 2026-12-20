@@ -26,12 +26,14 @@ public final class ConfigMigrator {
         ConfigMigration v1to2 = new ConfigMigration(1, "config_versions/2.yml");
         v1to2.renamedKey("botInfo.token", "bot.token");
         v1to2.renamedKey("botInfo.server", "bot.server");
+        v1to2.preserveSection("groups");
         migrations.add(v1to2);
 
         // Version 2 to 3
         // When updating to 4, change the resource path here.
         ConfigMigration v2to3 = new ConfigMigration(2, "config_versions/3.yml");
         v2to3.renamedKey("showPlayers", "botActivity.enable");
+        v2to3.preserveSection("groups");
         migrations.add(v2to3);
 
         // Version 3 to 4
@@ -56,6 +58,7 @@ public final class ConfigMigrator {
 
             return "DEFAULT";
         });
+        v3to4.preserveSection("groups");
         migrations.add(v3to4);
 
         // Version 4 to 5
@@ -72,6 +75,7 @@ public final class ConfigMigrator {
             return old.toLowerCase(Locale.ROOT);
         });
         v4to5.renamedKey("publicReplies.admLink", "publicReplies.admlink");
+        v4to5.preserveSection("groups");
         migrations.add(v4to5);
 
         try {

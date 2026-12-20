@@ -8,6 +8,8 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import java.io.IOException;
+import java.util.List;
+import java.util.Set;
 import java.util.logging.Logger;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -39,6 +41,20 @@ class ConfigMigratorTest {
         assertFalse(migrated.getBoolean("publicReplies.admlink"));
         assertFalse(migrated.contains("commandNames.admLink", true));
         assertFalse(migrated.contains("publicReplies.admLink", true));
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {1, 2, 3, 4})
+    void testPreservesCustomOnlyGroupsFromEachVersion(int version) throws IOException {
+        FileConfiguration old = ConfigReader.getConfigFromResource("config_versions/" + version + ".yml");
+        old.set("groups", null);
+        old.set("groups.builder", List.of("300000000000000001"));
+
+        FileConfiguration migrated = newMigrator().run(old);
+
+        assertNotNull(migrated);
+        assertEquals(Set.of("builder"), migrated.getConfigurationSection("groups").getKeys(false));
+        assertEquals(List.of("300000000000000001"), migrated.getStringList("groups.builder"));
     }
 
     @Test

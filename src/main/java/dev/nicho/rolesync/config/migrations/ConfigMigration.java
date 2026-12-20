@@ -2,13 +2,16 @@ package dev.nicho.rolesync.config.migrations;
 
 import dev.nicho.rolesync.config.ConfigReader;
 import org.bukkit.configuration.Configuration;
+import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.InvalidConfigurationException;
 import org.bukkit.configuration.file.FileConfiguration;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.jetbrains.annotations.NotNull;
 
 import java.io.IOException;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
 
@@ -29,6 +32,7 @@ public final class ConfigMigration {
     private final Map<String, String> renamed = new HashMap<>();
     private final Map<String, Object> hardcoded = new HashMap<>();
     private final Map<String, Function<Configuration, Object>> functions = new HashMap<>();
+    private final List<String> preservedSections = new ArrayList<>();
 
     /**
      * Creates a new ConfigMigration
@@ -98,6 +102,16 @@ public final class ConfigMigration {
         this.functions.put(name, transformer);
     }
 
+    /**
+     * Copies a complete section from the previous config, including keys that
+     * are not present in the destination template.
+     *
+     * @param name the section to preserve
+     */
+    public void preserveSection(String name) {
+        this.preservedSections.add(name);
+    }
+
     public FileConfiguration run(FileConfiguration config) {
         return run(config.saveToString());
     }
@@ -139,11 +153,33 @@ public final class ConfigMigration {
             }
         });
 
+        // Copy selected sections after template and renamed values so removed
+        // defaults stay removed and custom keys are retained.
+        this.preservedSections.forEach(name -> {
+            ConfigurationSection oldSection = oldConfig.getConfigurationSection(name);
+            if (oldSection == null) {
+                newConfig.set(name, null);
+            } else {
+                ConfigurationSection newSection = newConfig.createSection(name);
+                copySection(oldSection, newSection);
+            }
+        });
+
         // Lastly, set the new configVersion. This might have
         // been overridden by the previous steps.
         newConfig.set("configVersion", version);
 
         return newConfig;
+    }
+
+    private static void copySection(ConfigurationSection source, ConfigurationSection destination) {
+        source.getValues(false).forEach((name, value) -> {
+            if (value instanceof ConfigurationSection child) {
+                copySection(child, destination.createSection(name));
+            } else {
+                destination.set(name, value);
+            }
+        });
     }
 
     private @NotNull FileConfiguration parseFileConfiguration(String config) {

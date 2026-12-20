@@ -24,6 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Server startup no longer hangs when Modrinth is slow or unreachable. The update check now runs in the background and gives up after 10 seconds
 - Removed a harmless "Automatically disabled CacheFlags" warning from the Discord bot on startup
 - The plugin no longer tries to rename the Discord server owner, which Discord doesn't allow, and no longer logs a misleading "Bot has no permissions" warning for them
+- Config upgrades now preserve custom Discord role to Minecraft group mappings and keep removed example groups out
 
 ## [2.4.0](https://gitlab.com/nichogx/DiscordRoleSync/-/releases/2.4.0) - 2026-11-02
 
