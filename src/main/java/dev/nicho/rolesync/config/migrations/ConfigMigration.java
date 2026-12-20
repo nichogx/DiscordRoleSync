@@ -132,7 +132,7 @@ public final class ConfigMigration {
         // Initializes the new config with the same-named values from the old one.
         oldConfig.getValues(true).forEach((k, v) -> {
             // Only leaf keys that also exist in the new file should be included
-            if (newConfig.contains(k, true) && !oldConfig.isConfigurationSection(k)) {
+            if (newConfig.isSet(k) && !oldConfig.isConfigurationSection(k)) {
                 newConfig.set(k, v);
             }
         });
@@ -148,7 +148,7 @@ public final class ConfigMigration {
         // Update all renamed keys
         this.renamed.forEach((name, previously) -> {
             // Don't update if the old config does not contain the key
-            if (oldConfig.contains(previously, true)) {
+            if (oldConfig.isSet(previously)) {
                 newConfig.set(name, oldConfig.get(previously));
             }
         });

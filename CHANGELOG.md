@@ -17,6 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The plugin now refuses to start with a clear error if a Discord command name in `commandNames` has uppercase letters or other characters Discord doesn't allow
 
 ### Fixed
+- Config and translation migrations no longer fail to start on Minecraft 1.8.8
 - `/drs reload` now applies all config.yml changes. It restarts the Discord bot when needed (for example to update slash commands), and warns which database settings only apply after a server restart
 - Running `/drs botrestart` twice in quick succession no longer leaves two copies of the bot running
 - The `admlink` command name and public replies settings in `config.yml` are no longer ignored. Existing configs are updated automatically
