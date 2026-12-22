@@ -27,6 +27,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Removed a harmless "Automatically disabled CacheFlags" warning from the Discord bot on startup
 - The plugin no longer tries to rename the Discord server owner, which Discord doesn't allow, and no longer logs a misleading "Bot has no permissions" warning for them
 - Config upgrades now preserve custom Discord role to Minecraft group mappings and keep removed example groups out
+- Reloading the server or the plugin no longer logs a `zip file closed` error
 
 ## [2.4.0](https://gitlab.com/nichogx/DiscordRoleSync/-/releases/2.4.0) - 2026-11-02
 

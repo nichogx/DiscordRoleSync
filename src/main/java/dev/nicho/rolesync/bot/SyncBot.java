@@ -126,6 +126,10 @@ public class SyncBot extends ListenerAdapter {
                         old.awaitShutdown();
                     }
 
+                    // JDA leaves its connections to Discord open. Their threads would fail to load classes
+                    // if they only closed after the server has closed the plugin's JAR.
+                    old.getHttpClient().connectionPool().evictAll();
+
                     // So nothing uses the dead JDA if the next login fails
                     this.jda = null;
                     plugin.getLogger().info("Bot has been shut down");

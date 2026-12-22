@@ -1,16 +1,23 @@
 package dev.nicho.rolesync.bot;
 
+import com.sun.net.httpserver.HttpServer;
 import dev.nicho.rolesync.RoleSync;
 import dev.nicho.rolesync.db.DatabaseHandler;
 import net.dv8tion.jda.api.JDA;
 import net.dv8tion.jda.api.entities.Guild;
 import net.dv8tion.jda.api.events.session.ReadyEvent;
+import okhttp3.OkHttpClient;
+import okhttp3.Request;
+import okhttp3.Response;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 
 import java.io.File;
+import java.io.IOException;
+import java.net.InetAddress;
+import java.net.InetSocketAddress;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -180,5 +187,36 @@ class SyncBotLifecycleTest {
         assertNull(bot.getJDA());
         assertNull(bot.getDiscordUsername("1"));
         assertNull(bot.getDiscordDisplayName("1"));
+    }
+
+    @Test
+    void testShutdownClosesOpenHttpConnections() throws IOException {
+        HttpServer server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
+        server.createContext("/", exchange -> {
+            exchange.sendResponseHeaders(200, 2);
+            exchange.getResponseBody().write("ok".getBytes());
+            exchange.close();
+        });
+        server.start();
+        try {
+            SyncBot bot = slowLoginBot();
+            bot.start();
+            OkHttpClient client = new OkHttpClient();
+            Mockito.when(bot.getJDA().getHttpClient()).thenReturn(client);
+
+            String url = "http://" + server.getAddress().getAddress().getHostAddress()
+                    + ":" + server.getAddress().getPort() + "/";
+            try (Response response = client.newCall(new Request.Builder().url(url).build()).execute()) {
+                assertEquals("ok", response.body().string());
+            }
+            // Kept open so it can be reused
+            assertEquals(1, client.connectionPool().connectionCount());
+
+            bot.shutdown();
+
+            assertEquals(0, client.connectionPool().connectionCount());
+        } finally {
+            server.stop(0);
+        }
     }
 }
