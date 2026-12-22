@@ -196,7 +196,7 @@ public class RoleSync extends JavaPlugin {
 
             return;
         } catch (IllegalStateException e) {
-            getLogger().severe("Vault is not installed/loaded. Please install vault.");
+            getLogger().severe("Vault is not installed/loaded. Please install VaultUnlocked (or the original Vault).");
             this.setEnabled(false);
 
             return;

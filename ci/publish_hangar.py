@@ -75,9 +75,9 @@ if __name__ == "__main__":
                         "version": CI_COMMIT_TAG,
                         "pluginDependencies": {
                             "PAPER": [{
-                                "name": "Vault",
+                                "name": "VaultUnlocked",
                                 "required": True,
-                                "externalUrl": "https://www.spigotmc.org/resources/vault.34315/",
+                                "externalUrl": "https://hangar.papermc.io/TNE/VaultUnlocked",
                                 "platform": "PAPER",
                             }],
                         },

@@ -28,7 +28,7 @@ Some features are optional and can be opted in or out from the config file.
 - Integration with PlaceholderAPI
 
 ## Installation
-You should first install [Vault](https://www.spigotmc.org/resources/vault.34315/) as this plugin will not work without it. You should also install a permissions plugin such as LuckPerms or another alternative compatible with Vault.
+You should first install [VaultUnlocked](https://modrinth.com/plugin/vaultunlocked), a maintained version of Vault, as this plugin will not work without it. The original [Vault](https://www.spigotmc.org/resources/vault.34315/) also works, but it is no longer updated. Install only one of them. You should also install a permissions plugin such as LuckPerms or another alternative compatible with Vault.
 
 This plugin requires Java 17 or newer.
 

@@ -68,8 +68,10 @@ if __name__ == "__main__":
                         "version_number": CI_COMMIT_TAG,
                         "changelog": get_changelog(CI_COMMIT_TAG),
 
-                        # Modrinth only allows dependencies to other Modrinth plugin, and Vault is not on Modrinth
-                        "dependencies": [],
+                        "dependencies": [{
+                            "project_id": "ayRaM8J7",  # VaultUnlocked
+                            "dependency_type": "required",
+                        }],
 
                         "game_versions": game_versions,
                         "version_type": channel,
