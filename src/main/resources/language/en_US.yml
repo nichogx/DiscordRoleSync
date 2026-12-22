@@ -77,3 +77,8 @@ geyserUserNotFound: "Could not find this Geyser user. If the user exists, try jo
 linkStatus:
   linked: "Linked"
   notLinked: "Not Linked"
+
+rolesSynced:
+  base: "Your roles have been synced from Discord."
+  added: "Added: $groups$"
+  removed: "Removed: $groups$"

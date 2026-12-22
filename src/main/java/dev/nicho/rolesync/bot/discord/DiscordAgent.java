@@ -2,6 +2,7 @@ package dev.nicho.rolesync.bot.discord;
 
 import dev.nicho.rolesync.RoleSync;
 import dev.nicho.rolesync.db.DatabaseHandler;
+import dev.nicho.rolesync.util.vault.VaultAPI;
 import me.clip.placeholderapi.PlaceholderAPI;
 import net.dv8tion.jda.api.EmbedBuilder;
 import net.dv8tion.jda.api.entities.Member;
@@ -11,8 +12,10 @@ import net.dv8tion.jda.api.exceptions.PermissionException;
 import net.dv8tion.jda.api.interactions.InteractionHook;
 import net.dv8tion.jda.api.requests.restaction.WebhookMessageCreateAction;
 import org.bukkit.Bukkit;
+import org.bukkit.ChatColor;
 import org.bukkit.OfflinePlayer;
 import org.bukkit.configuration.ConfigurationSection;
+import org.bukkit.entity.Player;
 
 import java.awt.*;
 import java.lang.reflect.Field;
@@ -86,12 +89,26 @@ public class DiscordAgent {
     /**
      * Removes all managed groups from the user, leaving only the ones in the list passed in.
      * This is done asynchronously, unless the permission plugin being used is PermissionsEx.
+     * If the player is online and their groups changed, they will be notified.
      *
      * @param uuid         UUID for the Minecraft user
      * @param groupsToHave The list of groups to keep
      */
     public void setPermissions(String uuid, List<String> groupsToHave) {
-        Runnable task = () -> plugin.getVault().setGroups(uuid, groupsToHave);
+        Runnable task = () -> {
+            VaultAPI.GroupChangeResult result = plugin.getVault().setGroups(uuid, groupsToHave);
+
+            if (result.hasChanges() && plugin.getConfig().getBoolean("notifyOnRoleSync", true)) {
+                plugin.getServer().getScheduler().runTask(plugin, () -> {
+                    Player onlinePlayer = Bukkit.getPlayer(UUID.fromString(uuid));
+                    if (onlinePlayer == null || !onlinePlayer.isOnline()) return;
+
+                    String chatPrefix = plugin.getConfig().getString("chatPrefix.text", "[DRS]") + " ";
+                    String message = buildRoleSyncMessage(chatPrefix, result);
+                    onlinePlayer.sendMessage(message);
+                });
+            }
+        };
 
         // PEX does not support running tasks asynchronously
         if (plugin.getServer().getPluginManager().getPlugin("PermissionsEx") != null) {
@@ -99,6 +116,35 @@ public class DiscordAgent {
         } else {
             plugin.getServer().getScheduler().runTaskAsynchronously(plugin, task);
         }
+    }
+
+    /**
+     * Builds the role sync notification message with added/removed groups.
+     *
+     * @param chatPrefix The chat prefix to use
+     * @param result     The group change result
+     * @return The formatted message
+     */
+    private String buildRoleSyncMessage(String chatPrefix, VaultAPI.GroupChangeResult result) {
+        StringBuilder message = new StringBuilder();
+        message.append(ChatColor.BLUE).append(chatPrefix);
+        message.append(ChatColor.GREEN).append(plugin.getLanguage().getString("rolesSynced.base"));
+
+        if (!result.getAddedGroups().isEmpty()) {
+            String groups = ChatColor.AQUA + String.join(", ", result.getAddedGroups()) + ChatColor.GREEN;
+            message.append(" ");
+            message.append(plugin.getLanguage().getString("rolesSynced.added").replace("$groups$", groups));
+            message.append(".");
+        }
+
+        if (!result.getRemovedGroups().isEmpty()) {
+            String groups = ChatColor.AQUA + String.join(", ", result.getRemovedGroups()) + ChatColor.GREEN;
+            message.append(" ");
+            message.append(plugin.getLanguage().getString("rolesSynced.removed").replace("$groups$", groups));
+            message.append(".");
+        }
+
+        return message.toString();
     }
 
     /**

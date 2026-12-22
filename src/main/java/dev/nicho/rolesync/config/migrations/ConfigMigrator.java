@@ -30,14 +30,12 @@ public final class ConfigMigrator {
         migrations.add(v1to2);
 
         // Version 2 to 3
-        // When updating to 4, change the resource path here.
         ConfigMigration v2to3 = new ConfigMigration(2, "config_versions/3.yml");
         v2to3.renamedKey("showPlayers", "botActivity.enable");
         v2to3.preserveSection("groups");
         migrations.add(v2to3);
 
         // Version 3 to 4
-        // When updating to 5, change the resource path here.
         ConfigMigration v3to4 = new ConfigMigration(3, "config_versions/4.yml");
         v3to4.function("discordRename.template", (oldCfg) -> {
             String old = oldCfg.getString("changeNicknames");
@@ -62,8 +60,7 @@ public final class ConfigMigrator {
         migrations.add(v3to4);
 
         // Version 4 to 5
-        // When updating to 6, change the resource path here.
-        ConfigMigration v4to5 = new ConfigMigration(4, "config.yml");
+        ConfigMigration v4to5 = new ConfigMigration(4, "config_versions/5.yml");
         // The keys were spelled admLink, but the code reads admlink. Discord also
         // requires lowercase command names.
         v4to5.function("commandNames.admlink", (oldCfg) -> {
@@ -77,6 +74,12 @@ public final class ConfigMigrator {
         v4to5.renamedKey("publicReplies.admLink", "publicReplies.admlink");
         v4to5.preserveSection("groups");
         migrations.add(v4to5);
+
+        // Version 5 to 6
+        // When updating to 7, change the resource path here.
+        ConfigMigration v5to6 = new ConfigMigration(5, "config.yml");
+        v5to6.preserveSection("groups");
+        migrations.add(v5to6);
 
         try {
             this.latestVersion = ConfigReader

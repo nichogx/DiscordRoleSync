@@ -21,6 +21,7 @@ import org.mockito.Mockito;
 import java.io.File;
 import java.io.IOException;
 import java.sql.SQLException;
+import java.util.List;
 import java.util.logging.Logger;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -62,6 +63,8 @@ class MemberEventsListenerTest {
         Mockito.when(server.getPluginManager()).thenReturn(Mockito.mock(PluginManager.class));
 
         vault = Mockito.mock(VaultAPI.class);
+        Mockito.when(vault.setGroups(Mockito.anyString(), Mockito.any()))
+                .thenReturn(new VaultAPI.GroupChangeResult(List.of(), List.of()));
 
         RoleSync plugin = Mockito.mock(RoleSync.class);
         Mockito.when(plugin.getConfig()).thenReturn(config);

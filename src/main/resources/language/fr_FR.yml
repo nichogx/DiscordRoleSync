@@ -83,3 +83,8 @@ linkStatus:
 reloadFailed: "Reload failed: config.yml is invalid, so the previous config is still in use. Check the console for details."
 reloadNeedsRestart: "Some changes only apply after a server restart:"
 botStartFailed: "The bot could not start. Check the token in config.yml and the console, then run /drs botrestart."
+
+rolesSynced:
+  base: "Your roles have been synced from Discord."
+  added: "Added: $groups$"
+  removed: "Removed: $groups$"

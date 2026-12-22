@@ -29,14 +29,15 @@ class ConfigMigratorTest {
     }
 
     @ParameterizedTest
-    @ValueSource(ints = {1, 2, 3, 4})
+    @ValueSource(ints = {1, 2, 3, 4, 5})
     void testMigratesFromEachVersionToLatest(int version) throws IOException {
         FileConfiguration old = ConfigReader.getConfigFromResource("config_versions/" + version + ".yml");
 
         FileConfiguration migrated = newMigrator().run(old);
 
         assertNotNull(migrated);
-        assertEquals(5, migrated.getInt("configVersion"));
+        assertEquals(6, migrated.getInt("configVersion"));
+        assertTrue(migrated.getBoolean("notifyOnRoleSync"));
         assertEquals("admlink", migrated.getString("commandNames.admlink"));
         assertFalse(migrated.getBoolean("publicReplies.admlink"));
         assertFalse(migrated.contains("commandNames.admLink", true));
@@ -44,7 +45,7 @@ class ConfigMigratorTest {
     }
 
     @ParameterizedTest
-    @ValueSource(ints = {1, 2, 3, 4})
+    @ValueSource(ints = {1, 2, 3, 4, 5})
     void testPreservesCustomOnlyGroupsFromEachVersion(int version) throws IOException {
         FileConfiguration old = ConfigReader.getConfigFromResource("config_versions/" + version + ".yml");
         old.set("groups", null);
@@ -83,6 +84,21 @@ class ConfigMigratorTest {
         assertNotNull(migrated);
         assertEquals("admlink", migrated.getString("commandNames.admlink"));
         assertFalse(migrated.getBoolean("publicReplies.admlink"));
+    }
+
+    @Test
+    void testMigratesVersion5WithoutChangingAdminLinkSettings() throws IOException {
+        FileConfiguration old = ConfigReader.getConfigFromResource("config_versions/5.yml");
+        old.set("commandNames.admlink", "adminlink");
+        old.set("publicReplies.admlink", true);
+
+        FileConfiguration migrated = newMigrator().run(old);
+
+        assertNotNull(migrated);
+        assertEquals(6, migrated.getInt("configVersion"));
+        assertTrue(migrated.getBoolean("notifyOnRoleSync"));
+        assertEquals("adminlink", migrated.getString("commandNames.admlink"));
+        assertTrue(migrated.getBoolean("publicReplies.admlink"));
     }
 
     @Test

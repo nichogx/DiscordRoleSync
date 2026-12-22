@@ -8,6 +8,7 @@ import org.bukkit.configuration.ConfigurationSection;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.UUID;
 
@@ -38,12 +39,18 @@ public class VaultAPI {
      *
      * @param uuid   the UUID of the user to manage permissions
      * @param groups the list of groups to set or null to remove all managed
+     * @return the managed groups the player gained and lost, including inherited ones
      */
-    public void setGroups(String uuid, @Nullable List<String> groups) {
+    public GroupChangeResult setGroups(String uuid, @Nullable List<String> groups) {
         OfflinePlayer player = Bukkit.getOfflinePlayer(UUID.fromString(uuid));
+        List<String> managedGroups = getManagedGroups();
+
+        // Groups can inherit each other, so changing one can affect membership in another.
+        // Compare before and after the whole sync, not around each change.
+        List<String> groupsBefore = filterCurrentGroups(player, managedGroups);
 
         // Remove groups that shouldn't be there
-        for (String managedPerm : getManagedGroups()) {
+        for (String managedPerm : managedGroups) {
             if (groups == null || !groups.contains(managedPerm)) {
                 removeGroup(player, managedPerm);
             }
@@ -51,10 +58,32 @@ public class VaultAPI {
 
         // Add groups that should be there
         if (groups != null) groups.forEach(group -> addGroup(player, group));
+
+        List<String> groupsAfter = filterCurrentGroups(player, managedGroups);
+
+        List<String> addedGroups = new ArrayList<>(groupsAfter);
+        addedGroups.removeAll(groupsBefore);
+        List<String> removedGroups = new ArrayList<>(groupsBefore);
+        removedGroups.removeAll(groupsAfter);
+
+        return new GroupChangeResult(addedGroups, removedGroups);
     }
 
     /**
-     * Adds a group to a player.
+     * Filters a list of groups to the ones the player is in, directly or by inheritance.
+     */
+    private List<String> filterCurrentGroups(OfflinePlayer player, List<String> groups) {
+        List<String> currentGroups = new ArrayList<>();
+        for (String group : groups) {
+            if (permProvider.playerInGroup(null, player, group)) currentGroups.add(group);
+        }
+
+        return currentGroups;
+    }
+
+    /**
+     * Adds a group to a player. Always requests the direct grant, because
+     * the player's current membership can be inherited.
      */
     private void addGroup(OfflinePlayer player, String group) {
         plugin.debugLog("Adding group %s to player %s", group, player.getName());
@@ -100,5 +129,31 @@ public class VaultAPI {
         }
 
         return managedGroups;
+    }
+
+    /**
+     * Represents the result of a group change operation, containing lists of
+     * groups that were added and removed.
+     */
+    public static class GroupChangeResult {
+        private final List<String> addedGroups;
+        private final List<String> removedGroups;
+
+        public GroupChangeResult(List<String> addedGroups, List<String> removedGroups) {
+            this.addedGroups = Collections.unmodifiableList(addedGroups);
+            this.removedGroups = Collections.unmodifiableList(removedGroups);
+        }
+
+        public List<String> getAddedGroups() {
+            return addedGroups;
+        }
+
+        public List<String> getRemovedGroups() {
+            return removedGroups;
+        }
+
+        public boolean hasChanges() {
+            return !addedGroups.isEmpty() || !removedGroups.isEmpty();
+        }
     }
 }

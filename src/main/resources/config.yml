@@ -1,6 +1,6 @@
 # Used internally for backwards-compatibility with old config files.
 # Please DO NOT change this manually as the plugin WILL crash.
-configVersion: 5
+configVersion: 6
 
 # The language the plugin and bot should run in.
 # A list of supported languages can be found here: https://gitlab.com/nichogx/DiscordRoleSync/-/tree/master/src/main/resources/language
@@ -111,6 +111,10 @@ groups:
 # Configuration for the prefix that the bot will send with the messages in-game
 chatPrefix:
   text: "[DRS]"
+
+# If players should receive an in-game notification when their roles are synced from Discord.
+# Only notifies when a change actually occurs (group added or removed).
+notifyOnRoleSync: true
 
 # Other server to use instead of the Mojang API.
 # This is necessary if you use a shared IP with other servers and are

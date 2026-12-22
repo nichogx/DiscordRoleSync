@@ -190,6 +190,7 @@ class ConfigChangesTest {
                 "configVersion", // Only changed by the config migration
                 "discordUrl",
                 "chatPrefix.text", // Reloaded by /drs reload itself
+                "notifyOnRoleSync",
                 "alternativeServer",
                 "botActivity.status",
                 "embed.useEmbed",

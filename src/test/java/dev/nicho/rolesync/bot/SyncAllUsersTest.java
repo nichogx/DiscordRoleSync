@@ -91,7 +91,10 @@ class SyncAllUsersTest {
         Mockito.when(plugin.getConfig()).thenReturn(config);
         Mockito.when(plugin.getLogger()).thenReturn(Logger.getLogger("SyncAllUsersTest"));
         Mockito.when(plugin.getServer()).thenReturn(server);
-        Mockito.when(plugin.getVault()).thenReturn(Mockito.mock(VaultAPI.class));
+        VaultAPI vault = Mockito.mock(VaultAPI.class);
+        Mockito.when(vault.setGroups(Mockito.anyString(), Mockito.any()))
+                .thenReturn(new VaultAPI.GroupChangeResult(List.of(), List.of()));
+        Mockito.when(plugin.getVault()).thenReturn(vault);
 
         db = new SQLiteHandler(plugin, new File(tempDir, "database.db"));
         Mockito.when(plugin.getDb()).thenReturn(db);

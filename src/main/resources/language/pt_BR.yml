@@ -77,3 +77,8 @@ geyserUserNotFound: "Este usuário do Geyser não foi encontrado. Se o usuário 
 linkStatus:
   linked: "Vinculado"
   notLinked: "Não Vinculado"
+
+rolesSynced:
+  base: "Seus cargos foram sincronizados do Discord."
+  added: "Adicionados: $groups$"
+  removed: "Removidos: $groups$"
