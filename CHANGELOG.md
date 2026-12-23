@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [unreleased](https://gitlab.com/nichogx/DiscordRoleSync/-/releases/unreleased) - unreleased
 
+## [2.5.0](https://gitlab.com/nichogx/DiscordRoleSync/-/releases/2.5.0) - 2026-12-23
+
 ### Added
 - Online players are notified when their synced permission groups change; set `notifyOnRoleSync: false` to disable notifications
 - Warning on startup, and when the bot joins a new Discord server, if the bot is in servers other than the configured one. Only one server is supported
@@ -23,6 +25,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Running `/drs botrestart` twice in quick succession no longer leaves two copies of the bot running
 - The `admlink` command name and public replies settings in `config.yml` are no longer ignored. Existing configs are updated automatically
 - Leaving, joining or changing roles in another Discord server the bot is in no longer removes players from the whitelist or changes their groups
+- Slash commands can no longer be used from Discord servers other than the configured one. Before, admins of another server the bot is in could link, unlink and look up your players
+- Players who leave or are banned from the Discord server while the bot is offline now lose their whitelist and groups when it starts again
+- Role changes missed while the bot was disconnected from Discord are now applied when it reconnects
 - Server startup no longer hangs when Modrinth is slow or unreachable. The update check now runs in the background and gives up after 10 seconds
 - Removed a harmless "Automatically disabled CacheFlags" warning from the Discord bot on startup
 - The plugin no longer tries to rename the Discord server owner, which Discord doesn't allow, and no longer logs a misleading "Bot has no permissions" warning for them

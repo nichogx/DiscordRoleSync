@@ -57,9 +57,7 @@ public class MemberEventsListener extends ListenerAdapter {
         try {
             DatabaseHandler.LinkedUserInfo userInfo = plugin.getDb().getLinkedUserInfo(event.getUser().getId());
             if (userInfo != null) {
-                plugin.getDb().removeFromWhitelist(userInfo.uuid);
-
-                discordAgent.setPermissions(userInfo.uuid, null);
+                discordAgent.removeDepartedUser(userInfo);
             }
         } catch (SQLException e) {
             plugin.getLogger().severe("An error occurred while removing kicked/banned/left member from whitelist.\n" +

@@ -87,6 +87,22 @@ public class DiscordAgent {
     }
 
     /**
+     * Removes a user who is no longer in the Discord server from the whitelist and all managed groups.
+     *
+     * @param userInfo The LinkedUserInfo object for this user
+     */
+    public void removeDepartedUser(DatabaseHandler.LinkedUserInfo userInfo) {
+        try {
+            plugin.getDb().removeFromWhitelist(userInfo.uuid);
+
+            setPermissions(userInfo.uuid, null);
+        } catch (SQLException e) {
+            plugin.getLogger().severe("An error occurred while removing kicked/banned/left member from whitelist.\n" +
+                    e.getMessage());
+        }
+    }
+
+    /**
      * Removes all managed groups from the user, leaving only the ones in the list passed in.
      * This is done asynchronously, unless the permission plugin being used is PermissionsEx.
      * If the player is online and their groups changed, they will be notified.

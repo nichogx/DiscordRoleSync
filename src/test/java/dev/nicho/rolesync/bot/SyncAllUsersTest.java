@@ -8,6 +8,11 @@ import net.dv8tion.jda.api.entities.Guild;
 import net.dv8tion.jda.api.entities.Member;
 import net.dv8tion.jda.api.entities.Role;
 import net.dv8tion.jda.api.entities.User;
+import net.dv8tion.jda.api.events.StatusChangeEvent;
+import net.dv8tion.jda.api.events.session.SessionRecreateEvent;
+import net.dv8tion.jda.api.events.session.SessionResumeEvent;
+import net.dv8tion.jda.api.exceptions.ErrorResponseException;
+import net.dv8tion.jda.api.requests.ErrorResponse;
 import net.dv8tion.jda.api.requests.restaction.AuditableRestAction;
 import net.dv8tion.jda.api.requests.restaction.CacheRestAction;
 import org.bukkit.Bukkit;
@@ -20,6 +25,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.mockito.ArgumentCaptor;
 import org.mockito.MockedStatic;
 import org.mockito.Mockito;
 
@@ -28,6 +34,7 @@ import java.io.IOException;
 import java.lang.reflect.Field;
 import java.sql.SQLException;
 import java.util.List;
+import java.util.concurrent.TimeoutException;
 import java.util.function.Consumer;
 import java.util.logging.Logger;
 
@@ -51,6 +58,7 @@ class SyncAllUsersTest {
     private SQLiteHandler db;
     private SyncBot bot;
     private YamlConfiguration config;
+    private VaultAPI vault;
 
     @BeforeEach
     void setUp() throws IOException, SQLException, InvalidConfigurationException {
@@ -91,7 +99,7 @@ class SyncAllUsersTest {
         Mockito.when(plugin.getConfig()).thenReturn(config);
         Mockito.when(plugin.getLogger()).thenReturn(Logger.getLogger("SyncAllUsersTest"));
         Mockito.when(plugin.getServer()).thenReturn(server);
-        VaultAPI vault = Mockito.mock(VaultAPI.class);
+        vault = Mockito.mock(VaultAPI.class);
         Mockito.when(vault.setGroups(Mockito.anyString(), Mockito.any()))
                 .thenReturn(new VaultAPI.GroupChangeResult(List.of(), List.of()));
         Mockito.when(plugin.getVault()).thenReturn(vault);
@@ -191,6 +199,165 @@ class SyncAllUsersTest {
         bot.syncAllUsers();
 
         assertTrue(db.getLinkedUserInfo(WITH_ROLE_UUID).whitelisted);
+    }
+
+    /**
+     * @return a connected bot's JDA, whose server has one member with the whitelist role
+     */
+    private JDA jdaWithWhitelistedMember() {
+        Guild guild = Mockito.mock(Guild.class);
+        returnMember(guild, member(WITH_ROLE_ID, List.of(WHITELIST_ROLE)));
+        JDA jda = Mockito.mock(JDA.class);
+        Mockito.when(jda.getGuildById(SERVER)).thenReturn(guild);
+        return jda;
+    }
+
+    /**
+     * What JDA does after the resume event: sets the status, then fires the status event.
+     */
+    private void finishConnecting(JDA jda) throws Exception {
+        connect(jda, JDA.Status.CONNECTED);
+        bot.onEvent(new StatusChangeEvent(jda, JDA.Status.CONNECTED, JDA.Status.LOADING_SUBSYSTEMS));
+    }
+
+    @Test
+    void syncRequestedWhileDisconnectedRunsWhenTheSessionResumes() throws Exception {
+        db.linkUser(WITH_ROLE_ID, WITH_ROLE_UUID);
+        JDA jda = jdaWithWhitelistedMember();
+        connect(jda, JDA.Status.WAITING_TO_RECONNECT);
+        bot.syncAllUsers();
+
+        bot.onEvent(new SessionResumeEvent(jda));
+        finishConnecting(jda);
+
+        assertTrue(db.getLinkedUserInfo(WITH_ROLE_UUID).whitelisted);
+    }
+
+    @Test
+    void syncRequestedBetweenTheResumeEventAndTheConnectedStatusStillRuns() throws Exception {
+        db.linkUser(WITH_ROLE_ID, WITH_ROLE_UUID);
+        JDA jda = jdaWithWhitelistedMember();
+        connect(jda, JDA.Status.LOADING_SUBSYSTEMS);
+
+        bot.onEvent(new SessionResumeEvent(jda));
+        bot.syncAllUsers();
+        finishConnecting(jda);
+
+        assertTrue(db.getLinkedUserInfo(WITH_ROLE_UUID).whitelisted);
+    }
+
+    @Test
+    void resumingWithNothingPendingDoesNotSync() throws Exception {
+        db.linkUser(WITH_ROLE_ID, WITH_ROLE_UUID);
+
+        JDA jda = jdaWithWhitelistedMember();
+        bot.onEvent(new SessionResumeEvent(jda));
+        finishConnecting(jda);
+
+        assertFalse(db.getLinkedUserInfo(WITH_ROLE_UUID).whitelisted);
+    }
+
+    @Test
+    void recreatingTheSessionSyncs() throws Exception {
+        db.linkUser(WITH_ROLE_ID, WITH_ROLE_UUID);
+        JDA jda = jdaWithWhitelistedMember();
+        SessionRecreateEvent event = Mockito.mock(SessionRecreateEvent.class);
+        Mockito.when(event.getJDA()).thenReturn(jda);
+
+        bot.onSessionRecreate(event);
+
+        assertTrue(db.getLinkedUserInfo(WITH_ROLE_UUID).whitelisted);
+    }
+
+    @SuppressWarnings("unchecked")
+    private void syncWithFailingLookup(Throwable error) {
+        CacheRestAction<Member> action = Mockito.mock(CacheRestAction.class);
+        Mockito.doAnswer(inv -> {
+            inv.getArgument(1, Consumer.class).accept(error);
+            return null;
+        }).when(action).queue(Mockito.any(), Mockito.any());
+        Guild guild = Mockito.mock(Guild.class);
+        Mockito.when(guild.retrieveMemberById(WITH_ROLE_ID)).thenReturn(action);
+        JDA jda = Mockito.mock(JDA.class);
+        Mockito.when(jda.getGuildById(SERVER)).thenReturn(guild);
+
+        bot.syncAllUsers(jda);
+    }
+
+    private static ErrorResponseException errorResponse(ErrorResponse response) {
+        ErrorResponseException error = Mockito.mock(ErrorResponseException.class);
+        Mockito.when(error.getErrorResponse()).thenReturn(response);
+        return error;
+    }
+
+    @Test
+    void usersWhoLeftTheServerLoseTheirWhitelistAndGroups() throws SQLException {
+        db.linkUser(WITH_ROLE_ID, WITH_ROLE_UUID);
+        db.addToWhitelist(WITH_ROLE_UUID);
+
+        syncWithFailingLookup(errorResponse(ErrorResponse.UNKNOWN_MEMBER));
+
+        assertFalse(db.getLinkedUserInfo(WITH_ROLE_UUID).whitelisted);
+        Mockito.verify(vault).setGroups(WITH_ROLE_UUID, null);
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void lateLookupErrorDoesNotAffectAnAccountRelinkedToAnotherUser() throws SQLException {
+        db.linkUser(WITH_ROLE_ID, WITH_ROLE_UUID);
+
+        // Keep the lookup unanswered until the account has been relinked
+        CacheRestAction<Member> action = Mockito.mock(CacheRestAction.class);
+        Guild guild = Mockito.mock(Guild.class);
+        Mockito.when(guild.retrieveMemberById(WITH_ROLE_ID)).thenReturn(action);
+        JDA jda = Mockito.mock(JDA.class);
+        Mockito.when(jda.getGuildById(SERVER)).thenReturn(guild);
+        bot.syncAllUsers(jda);
+        ArgumentCaptor<Consumer<Throwable>> onError = ArgumentCaptor.forClass(Consumer.class);
+        Mockito.verify(action).queue(Mockito.any(), onError.capture());
+
+        db.unlink(WITH_ROLE_UUID);
+        db.linkUser(WITHOUT_ROLE_ID, WITH_ROLE_UUID);
+        db.addToWhitelist(WITH_ROLE_UUID);
+        onError.getValue().accept(errorResponse(ErrorResponse.UNKNOWN_MEMBER));
+
+        assertTrue(db.getLinkedUserInfo(WITH_ROLE_UUID).whitelisted);
+        Mockito.verify(vault, Mockito.never()).setGroups(Mockito.anyString(), Mockito.any());
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void lateLookupDoesNotGiveAccessToAnAccountRelinkedToAnotherUser() throws SQLException {
+        db.linkUser(WITH_ROLE_ID, WITH_ROLE_UUID);
+
+        // Keep the lookup unanswered until the account has been relinked
+        CacheRestAction<Member> action = Mockito.mock(CacheRestAction.class);
+        Guild guild = Mockito.mock(Guild.class);
+        Mockito.when(guild.retrieveMemberById(WITH_ROLE_ID)).thenReturn(action);
+        JDA jda = Mockito.mock(JDA.class);
+        Mockito.when(jda.getGuildById(SERVER)).thenReturn(guild);
+        bot.syncAllUsers(jda);
+        ArgumentCaptor<Consumer<Member>> onSuccess = ArgumentCaptor.forClass(Consumer.class);
+        Mockito.verify(action).queue(onSuccess.capture(), Mockito.any());
+
+        db.unlink(WITH_ROLE_UUID);
+        db.linkUser(WITHOUT_ROLE_ID, WITH_ROLE_UUID);
+        onSuccess.getValue().accept(member(WITH_ROLE_ID, List.of(WHITELIST_ROLE, "300000000000000009")));
+
+        assertFalse(db.getLinkedUserInfo(WITH_ROLE_UUID).whitelisted);
+        Mockito.verify(vault, Mockito.never()).setGroups(Mockito.anyString(), Mockito.any());
+    }
+
+    @Test
+    void otherLookupErrorsChangeNothing() throws SQLException {
+        db.linkUser(WITH_ROLE_ID, WITH_ROLE_UUID);
+        db.addToWhitelist(WITH_ROLE_UUID);
+
+        syncWithFailingLookup(errorResponse(ErrorResponse.SERVER_ERROR));
+        syncWithFailingLookup(new TimeoutException());
+
+        assertTrue(db.getLinkedUserInfo(WITH_ROLE_UUID).whitelisted);
+        Mockito.verify(vault, Mockito.never()).setGroups(Mockito.anyString(), Mockito.any());
     }
 
     @Test

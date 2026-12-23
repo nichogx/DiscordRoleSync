@@ -319,6 +319,12 @@ public class SlashCommandListener extends ListenerAdapter {
     public void onSlashCommandInteraction(@NotNull SlashCommandInteractionEvent event) {
         if (event.getGuild() == null) return;
 
+        // Commands are global, so they can be used in any server the bot is in. Only bot.server is supported.
+        if (!event.getGuild().getId().equals(plugin.getConfig().getString("bot.server"))) {
+            event.reply(plugin.getLanguage().getString("wrongServer")).setEphemeral(true).queue();
+            return;
+        }
+
         String commandName = event.getName();
         DiscordCommand command = this.commands.get(commandName);
         if (command == null) {

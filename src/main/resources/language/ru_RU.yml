@@ -38,6 +38,8 @@ reloadComplete: "Перезагрузка завершена"
 # If there's nothing below this line, this file has been fully translated!
 ##
 
+wrongServer: "This command can't be used in this Discord server."
+
 nonReleaseVersion:
   running:
     UNKNOWN: "You are running a development build of DiscordRoleSync. No support is provided. Please update to the latest supported version unless you know what you are doing."

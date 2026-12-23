@@ -18,6 +18,7 @@ import dev.nicho.rolesync.util.caching.MetricCacher;
 import dev.nicho.rolesync.util.plugin_meta.PluginVersion;
 import dev.nicho.rolesync.util.vault.VaultAPI;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import net.dv8tion.jda.api.exceptions.InvalidTokenException;
 import net.milkbowl.vault.permission.Permission;
 import org.bstats.bukkit.Metrics;
 import org.bstats.charts.SimplePie;
@@ -664,7 +665,8 @@ public class RoleSync extends JavaPlugin {
     /**
      * Starts or restarts the bot off the main thread.
      *
-     * @param sender who restarted the bot, told if it worked. null on startup, where a failure disables the plugin.
+     * @param sender who restarted the bot, told if it worked. null on startup, where an invalid token or setting
+     *               disables the plugin. Any other failure keeps it enabled without the bot.
      */
     void startBot(@Nullable CommandSender sender) {
         this.getServer().getScheduler().runTaskAsynchronously(this, () -> {
@@ -672,6 +674,13 @@ public class RoleSync extends JavaPlugin {
                 this.bot.start();
             } catch (RuntimeException e) {
                 if (sender == null) {
+                    if (!(e instanceof InvalidTokenException || e instanceof IllegalArgumentException)) {
+                        // Probably temporary, so keep the plugin enabled and the whitelist enforced
+                        getLogger().log(Level.SEVERE, "The bot could not start. The plugin stays enabled without the bot. "
+                                + "Run /drs botrestart once Discord is reachable.", e);
+                        return;
+                    }
+
                     getLogger().log(Level.SEVERE, "Error starting the bot. Did you set your token in config.yml or the DRS_BOT_TOKEN environment variable?", e);
 
                     // Switch back to main thread to disable ourselves

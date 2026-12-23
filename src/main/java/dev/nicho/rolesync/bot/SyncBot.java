@@ -6,17 +6,22 @@ import dev.nicho.rolesync.bot.discord.DiscordAgent;
 import dev.nicho.rolesync.bot.listeners.MemberEventsListener;
 import dev.nicho.rolesync.bot.listeners.SlashCommandListener;
 import dev.nicho.rolesync.config.ConfigSecrets;
+import dev.nicho.rolesync.db.DatabaseHandler;
 import me.clip.placeholderapi.PlaceholderAPI;
 import net.dv8tion.jda.api.JDA;
 import net.dv8tion.jda.api.JDABuilder;
 import net.dv8tion.jda.api.entities.Activity;
 import net.dv8tion.jda.api.entities.Guild;
 import net.dv8tion.jda.api.entities.User;
+import net.dv8tion.jda.api.events.StatusChangeEvent;
 import net.dv8tion.jda.api.events.guild.GuildJoinEvent;
 import net.dv8tion.jda.api.events.session.ReadyEvent;
+import net.dv8tion.jda.api.events.session.SessionRecreateEvent;
 import net.dv8tion.jda.api.events.session.ShutdownEvent;
+import net.dv8tion.jda.api.exceptions.ErrorResponseException;
 import net.dv8tion.jda.api.exceptions.InvalidTokenException;
 import net.dv8tion.jda.api.hooks.ListenerAdapter;
+import net.dv8tion.jda.api.requests.ErrorResponse;
 import net.dv8tion.jda.api.requests.GatewayIntent;
 import net.dv8tion.jda.api.utils.cache.CacheFlag;
 import org.bukkit.Server;
@@ -36,6 +41,11 @@ public class SyncBot extends ListenerAdapter {
     private volatile JDA jda = null;
 
     private BukkitTask presenceTimer;
+
+    /**
+     * Set when a sync of all users was requested while the bot was not connected.
+     */
+    private volatile boolean syncPending = false;
 
     /**
      * Held while the bot starts or shuts down, so restarts can't overlap and leave two bots running.
@@ -190,22 +200,50 @@ public class SyncBot extends ListenerAdapter {
         warnAboutOtherServers(event.getJDA().getGuilds());
     }
 
+    @Override
+    public void onStatusChange(@NotNull StatusChangeEvent event) {
+        // Not onSessionResume, since JDA only sets the status to CONNECTED after that event. A sync
+        // requested between the two would stay pending.
+        if (event.getNewStatus() == JDA.Status.CONNECTED && syncPending) {
+            syncAllUsers(event.getJDA());
+        }
+    }
+
+    @Override
+    public void onSessionRecreate(@NotNull SessionRecreateEvent event) {
+        // Events may have been missed while disconnected
+        syncAllUsers(event.getJDA());
+    }
+
     /**
      * Re-checks the groups, whitelist status, linked role and nickname of every linked user.
-     * Skipped if the bot is not connected, since it runs again when the bot is ready.
+     * If the bot is not connected, this runs once it connects again. Does nothing if the bot
+     * is not started, since starting it syncs all users.
      * Must not run on the main thread.
      */
     public void syncAllUsers() {
         JDA current = this.jda;
-        if (current == null || current.getStatus() != JDA.Status.CONNECTED) {
-            plugin.debugLog("Bot is not connected, not syncing all users");
+        if (current == null) {
+            plugin.debugLog("Bot is not started, not syncing all users");
             return;
+        }
+
+        if (current.getStatus() != JDA.Status.CONNECTED) {
+            syncPending = true;
+
+            // Check again, in case the bot reconnected before the flag was set
+            if (current.getStatus() != JDA.Status.CONNECTED) {
+                plugin.debugLog("Bot is not connected, syncing all users when it reconnects");
+                return;
+            }
         }
 
         syncAllUsers(current);
     }
 
     void syncAllUsers(JDA jda) {
+        syncPending = false;
+
         Guild guild = jda.getGuildById(plugin.getConfig().getString("bot.server"));
         if (guild == null) return; // Logged in onReady
 
@@ -217,20 +255,49 @@ public class SyncBot extends ListenerAdapter {
         try {
             plugin.getDb().forAllLinkedUsers((userInfo) ->
                     guild.retrieveMemberById(userInfo.discordId).queue(member -> {
-                        if (member != null) {
-                            if (userInfo.verified || !plugin.getConfig().getBoolean("requireVerification")) {
-                                discordAgent.giveRoleAndNickname(member, userInfo.username, userInfo.uuid);
+                        DatabaseHandler.LinkedUserInfo current = getIfStillLinked(userInfo);
+                        if (member != null && current != null) {
+                            if (current.verified || !plugin.getConfig().getBoolean("requireVerification")) {
+                                discordAgent.giveRoleAndNickname(member, current.username, current.uuid);
                             } else {
                                 discordAgent.removeRoleAndNickname(member);
                             }
-                            discordAgent.checkMemberRoles(member, userInfo);
+                            discordAgent.checkMemberRoles(member, current);
                         }
                     }, error -> {
+                        if (error instanceof ErrorResponseException response
+                                && (response.getErrorResponse() == ErrorResponse.UNKNOWN_MEMBER
+                                || response.getErrorResponse() == ErrorResponse.UNKNOWN_USER)) {
+                            // Left the server while the bot wasn't listening
+                            DatabaseHandler.LinkedUserInfo current = getIfStillLinked(userInfo);
+                            if (current != null) discordAgent.removeDepartedUser(current);
+                        } else {
+                            plugin.getLogger().warning("Could not check the Discord user " + userInfo.discordId
+                                    + ": " + error.getMessage());
+                        }
                     }));
         } catch (SQLException e) {
             plugin.getLogger().severe("An error occurred while checking all users.\n" +
                     e.getMessage());
         }
+    }
+
+    /**
+     * Reads a link again, since it may have changed while waiting for Discord to answer.
+     *
+     * @return the current info, or null if the accounts are no longer linked to each other
+     */
+    @Nullable
+    private DatabaseHandler.LinkedUserInfo getIfStillLinked(DatabaseHandler.LinkedUserInfo userInfo) {
+        try {
+            DatabaseHandler.LinkedUserInfo current = plugin.getDb().getLinkedUserInfo(userInfo.discordId);
+            if (current != null && current.uuid.equals(userInfo.uuid)) return current;
+        } catch (SQLException e) {
+            plugin.getLogger().severe("An error occurred while checking if a user is still linked.\n" +
+                    e.getMessage());
+        }
+
+        return null;
     }
 
     @Override

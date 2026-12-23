@@ -79,6 +79,8 @@ linkStatus:
 # If there's nothing below this line, this file has been fully translated!
 ##
 
+wrongServer: "This command can't be used in this Discord server."
+
 geyserUserNotFound: "Could not find this Geyser user. If the user exists, try joining a Geyser server such as `test.geysermc.org` and running the command again."
 
 reloadFailed: "Reload failed: config.yml is invalid, so the previous config is still in use. Check the console for details."

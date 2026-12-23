@@ -13,6 +13,7 @@ userNotLinked: "This user is not linked"
 noPermissionError: "You do not have permission to run this command."
 commandError: "Error while performing command. Please check console."
 incorrectCommandFormat: "The command is formatted incorrectly."
+wrongServer: "This command can't be used in this Discord server."
 
 usage: "Usage:"
 drsReloadDescription: "Reload config and language files"

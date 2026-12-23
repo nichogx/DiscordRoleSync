@@ -1,6 +1,7 @@
 package dev.nicho.rolesync;
 
 import dev.nicho.rolesync.bot.SyncBot;
+import net.dv8tion.jda.api.exceptions.InvalidTokenException;
 import org.bukkit.Server;
 import org.bukkit.command.CommandSender;
 import org.bukkit.configuration.file.YamlConfiguration;
@@ -74,11 +75,20 @@ class RoleSyncStartBotTest {
     }
 
     @Test
-    void testAnyFailureAtStartupDisablesThePlugin() {
-        Mockito.doThrow(new RuntimeException("connection reset")).when(bot).start();
+    void testAnInvalidTokenAtStartupDisablesThePlugin() {
+        Mockito.doThrow(Mockito.mock(InvalidTokenException.class)).when(bot).start();
 
         plugin.startBot(null);
 
         assertTrue(disabled());
+    }
+
+    @Test
+    void testAnotherFailureAtStartupKeepsThePluginEnabled() {
+        Mockito.doThrow(new RuntimeException("connection reset")).when(bot).start();
+
+        plugin.startBot(null);
+
+        assertFalse(disabled());
     }
 }
